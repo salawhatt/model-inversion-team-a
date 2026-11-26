@@ -1,0 +1,28 @@
+# Локальная среда и временные файлы.
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+.pytest_cache/
+.env
+.env.*
+!.env.example
+
+# Пользовательские данные, обученные веса и результаты остаются локально.
+data/
+private/
+secret/
+handoff/
+reconstructions/
+results/*
+!results/attack_summary_A_to_B.csv
+!results/baseline_comparison_A_to_B.csv
+!results/blue_A_clean_accuracy_by_epoch.csv
+runs/
+outputs/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+dashboard.png
