@@ -2,7 +2,7 @@
 
 Лабораторная работа № 3, команда A. Мы обучили SmallCNN и ResNet-18 на пяти собственных изображениях и оценили, какие детали удаётся восстановить по моделям команды B. Здесь собраны код обучения, код оценки готовых реконструкций и результаты эксперимента A→B.
 
-**[Открыть короткое демо в Colab](https://colab.research.google.com/github/salawhatt/model-inversion-team-a/blob/main/notebooks/team_a_demo.ipynb)** · [Посмотреть ноутбук на GitHub](notebooks/team_a_demo.ipynb)
+**[Демо в Colab](https://colab.research.google.com/github/salawhatt/model-inversion-team-a/blob/main/notebooks/team_a_demo.ipynb)** · [Ноутбук на GitHub](notebooks/team_a_demo.ipynb)
 
 В демо три исполняемые ячейки. Они загружают сохранённые результаты, строят график и показывают реконструкции. Для просмотра достаточно CPU.
 
@@ -28,9 +28,9 @@
 
 [Все сохранённые серии](results/attack_summary_A_to_B.csv) · [Сравнение с шумом и средним цветом](results/baseline_comparison_A_to_B.csv) · [История обучения](results/blue_A_clean_accuracy_by_epoch.csv)
 
-## Запуск на своих данных
+## Обучение моделей команды A
 
-Для локального запуска использовался Python 3.11. Из корня проекта выполните:
+Для локального запуска мы использовали Python 3.11. Команды приведены для корневой папки проекта.
 
 ```sh
 python -m pip install -r requirements.txt
@@ -38,11 +38,13 @@ python run.py train --data-dir private/images --output-dir outputs --model small
 python run.py train --data-dir private/images --output-dir outputs --model resnet18
 ```
 
-Положите в `private/images/` пять своих изображений, например `0.png` … `4.png`. Порядок имён задаёт соответствие классам. Загрузчик приводит изображения к RGB 64 × 64. SmallCNN обучается с нуля, ResNet-18 использует веса ImageNet. При первом запуске ResNet-18 или LPIPS(VGG) потребуется интернет для скачивания весов либо заполненный кэш PyTorch. Для GPU добавьте `--device cuda`.
+В `private/images/` хранятся пять обучающих изображений команды A. Загрузчик сортирует их по имени файла, присваивает классы от 0 до 4 и приводит изображения к формату RGB 64 × 64. SmallCNN обучается с нуля, ResNet-18 использует веса ImageNet. При первом запуске ResNet-18 или LPIPS(VGG) PyTorch загружает веса, если их ещё нет в кэше. Параметр `--device cuda` включает обучение на GPU.
 
 В `outputs/handoff/A/<model>/` появятся `weights.pth` и `meta.json`. Оригиналы и кривые обучения сохраняются локально в `outputs/secret/A/`.
 
-Чтобы оценить готовые реконструкции **собственных** изображений A, запустите:
+## Оценка реконструкций
+
+Команда A сравнивает полученные от B реконструкции со своими пятью оригиналами.
 
 ```sh
 python run.py eval --originals outputs/secret/A/originals.pt --reconstructions private/received.pth --output-dir outputs/evaluation --model-dir outputs/handoff/A/smallcnn
