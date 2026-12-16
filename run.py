@@ -1,4 +1,4 @@
-"""Blue A: обучение своих моделей и оценка уже готовых изображений."""
+"""ЛР 3. Обучение моделей A, восстановление по моделям B и оценка у A."""
 
 import argparse
 import json
@@ -10,9 +10,11 @@ matplotlib.use("Agg")
 
 import torch
 
+from lab.attacks import invert_with_restarts, save_reconstructions
 from lab.data import FiveImageDataset, seed_everything
 from lab.metrics import save_evaluation
 from lab.models import build_model, load_handoff
+from lab.red import attack_options, save_loss
 from lab.train import save_handoff, save_training_plots, train_model
 
 
@@ -78,6 +80,37 @@ def train(args):
     print(f"Локальные оригиналы и кривые: {private.parent.parent}")
 
 
+def attack(args):
+    """Red использует только модель B. Пиксели оригиналов не входят в поиск."""
+    handoff = args.model_dir.expanduser().resolve(strict=True)
+    output = args.output_dir.expanduser().resolve()
+    if output.exists():
+        raise FileExistsError("Для атаки укажите новую папку --output-dir.")
+    model, meta = load_handoff(handoff, device=args.device)
+    options = attack_options(meta, args.method, quick=args.quick)
+    dataset = meta.get("dataset_kind", "color_shapes")
+    name = meta.get("model_name", meta.get("architecture"))
+    mode = "короткая проверка" if args.quick else "полный опыт"
+    print(f"Red A -> B, {mode}, {dataset}, {name}, {args.method}. "
+          f"Шагов: {options['steps']}. Запусков: {options['n_restarts']}.", flush=True)
+    output.mkdir(parents=True, exist_ok=False)
+    batch, info = invert_with_restarts(
+        model, seed=args.seed, return_info=True, verbose=True, **options,
+    )
+    # Выбираем всю пятёрку совместно, чтобы сохранить статистики BatchNorm.
+    save_reconstructions({i: batch[i:i+1] for i in range(5)}, output / "reconstructions.pth")
+    _write_json(output / "reconstructions.json", {
+        "attacker": "A", "victim": "B", "model": name, "dataset_kind": dataset,
+        "seed": args.seed, "device": args.device, "quick": args.quick, "preset": args.method,
+        **options, "base_method": options["method"],
+        "method": options["method"] if args.quick else args.method,
+        "optimization": info,
+    })
+    save_loss(output, info, options)
+    print(f"Минимум L={info['objective']:.6f}, запуск {info['best_restart']}, "
+          f"шаг {info['best_step']}. Файлы в {output}")
+
+
 def evaluate(args):
     """Сравнивает предоставленные файлы; новых реконструкций не создаёт."""
     reference = args.originals.expanduser().resolve(strict=True)
@@ -128,6 +161,13 @@ def parser():
     blue.add_argument("--weight-decay", type=float, default=0.0)
     blue.add_argument("--augment", action="store_true")
     blue.set_defaults(handler=train)
+    red = commands.add_parser("attack", help="Восстановить пять изображений по модели B")
+    red.add_argument("--model-dir", type=Path, required=True, help="Папка B с weights.pth и meta.json")
+    red.add_argument("--output-dir", type=Path, required=True, help="Новая папка для реконструкций и лоссов")
+    red.add_argument("--method", choices=["bn_batch", "bn_shape", "bn_shape_r3"], default="bn_shape_r3",
+                     help="Пиксели, поиск формы или три запуска поиска формы (по умолчанию)")
+    red.add_argument("--quick", action="store_true", help="Проверка работы за 50 шагов и один запуск")
+    red.set_defaults(handler=attack)
     assessment = commands.add_parser("eval", help="Оценить готовые реконструкции по собственным оригиналам A")
     assessment.add_argument("--originals", type=Path, required=True, help="Свой originals.pt или каталог пяти изображений")
     assessment.add_argument("--reconstructions", type=Path, required=True, help="Готовый dict {0..4: tensor[1,3,64,64]}")
@@ -135,7 +175,7 @@ def parser():
     assessment.add_argument("--model-dir", type=Path, help="Своя handoff/A/<model>; нужна только для confidence")
     assessment.add_argument("--no-baselines", action="store_true")
     assessment.set_defaults(handler=evaluate)
-    for command in [blue, assessment]:
+    for command in [blue, red, assessment]:
         command.add_argument("--device", choices=["cpu", "cuda", "auto"], default="cpu")
         command.add_argument("--seed", type=int, default=42)
         command.add_argument("--threads", type=int, default=2)

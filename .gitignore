@@ -26,3 +26,7 @@ outputs/
 *.ckpt
 *.safetensors
 dashboard.png
+!results/red_settings.csv
+!results/red_loss.csv
+!results/red_restarts.csv
+!results/red_shape_steps.csv
